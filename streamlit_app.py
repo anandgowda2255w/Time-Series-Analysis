@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
+import math
 import requests
 
 # ---- Set Page Configuration ----
@@ -10,9 +11,15 @@ st.set_page_config(page_title="Bitcoin Forecast & Sentiment Analysis", layout="w
 @st.cache_data(ttl=300)  # Cache for 5 minutes (300 seconds)
 def get_current_bitcoin_price():
     url = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd"
-    response = requests.get(url)
-    data = response.json()
-    return data.get("bitcoin", {}).get("usd", "N/A")  # Handle missing data safely
+    try:
+        response = requests.get(url, timeout=5)
+        response.raise_for_status()
+        price = response.json()["bitcoin"]["usd"]
+        if type(price) in (int, float) and math.isfinite(price) and price > 0:
+            return price
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        pass
+    return None
 
 # ---- Load Data with Error Handling ----
 def load_csv(filename, parse_dates=["Date"]):
@@ -52,7 +59,10 @@ st.write("Analyze Bitcoin trends using ARIMA, LSTM, Prophet, and sentiment analy
 
 # ---- Current Bitcoin Price ----
 st.subheader("Live Bitcoin Price (USD)")
-st.markdown(f"<h2 style='text-align: left; font-weight: bold;'>${current_bitcoin_price:,.2f}</h2>", unsafe_allow_html=True)
+if current_bitcoin_price is None:
+    st.caption("Live price unavailable")
+else:
+    st.markdown(f"<h2 style='text-align: left; font-weight: bold;'>${current_bitcoin_price:,.2f}</h2>", unsafe_allow_html=True)
 
 # ---- Bitcoin Price Data (Last 100 Days) ----
 if df_prices is not None:
